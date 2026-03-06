@@ -9,10 +9,11 @@ Yarn 1.x workspaces monorepo. Node 20.
 ```
 xertra/
 ├── interface/             # @xertra/interface — React swap UI (CRA + TypeScript)
+├── contracts/             # @xertra/contracts — Solidity sources + Hardhat deploy scripts
 ├── packages/
-│   ├── xertra-sdk/        # @xertra/sdk — Chain config, entities (pre-built, no src)
+│   ├── xertra-sdk/        # @xertra/sdk — Chain config, entities, pair address computation
 │   └── xertra-uikit/      # @xertra/uikit — UI component library (forked PancakeSwap toolkit)
-└── stratisswap/           # (gitignored) Uniswap SDK references, not used
+└── .github/workflows/     # CI/CD — deploy.yml (develop→testnet, main→mainnet)
 ```
 
 ## Build / Dev / Lint / Test Commands
@@ -29,6 +30,9 @@ yarn test                     # Unit tests (interface, jest + jsdom)
 # Node 17+ compatibility flags (often needed):
 NODE_OPTIONS=--openssl-legacy-provider yarn dev
 TSC_COMPILE_ON_ERROR=true yarn build
+
+# SDK must be built before interface:
+yarn workspace @xertra/sdk build
 
 # Run a single test file:
 yarn workspace @xertra/interface test --watchAll=false --testPathPattern="utils/prices"
@@ -48,19 +52,122 @@ yarn workspace @xertra/uikit build
 
 # Cypress integration tests (requires build first):
 yarn workspace @xertra/interface integration-test
-
-# Deploy:
-wrangler pages deploy interface/build --project-name=xertraswap
 ```
+
+## Contracts
+
+Smart contracts live in `contracts/` with their own `package.json` (npm, not yarn workspace).
+
+```bash
+cd contracts
+npm install
+npx hardhat compile
+
+# Deploy full DEX stack to testnet:
+npx hardhat run scripts/deploy-all.js --network auroria
+
+# Individual deploys:
+npx hardhat run scripts/deploy-factory.js --network auroria
+FACTORY_ADDRESS=0x... WSTRAX_ADDRESS=0x... npx hardhat run scripts/deploy-router.js --network auroria
+npx hardhat run scripts/deploy-multicall.js --network auroria
+NAME=xUSD SYMBOL=xUSD SUPPLY=10000000 npx hardhat run scripts/deploy-token.js --network auroria
+npx hardhat run scripts/deploy-faucet.js --network auroria
+npx hardhat run scripts/setup-testnet-pools.js --network auroria
+
+# Get init code hash (needed for SDK pair address computation):
+npx hardhat run scripts/get-init-hash.js
+```
+
+Requires `contracts/.env` with `PRIVATE_KEY=<deployer_private_key>`.
+
+**Important:** The INIT_CODE_PAIR_HASH in `PancakeLibrary.sol` must match what the Factory produces. If you recompile and the Pair bytecode changes (even just the Solidity metadata hash), the Router won't be able to find pairs. Always verify with `get-init-hash.js` after recompiling.
+
+Contract source is bytecode-verified against mainnet (executable code matches; only Solidity metadata hash differs).
+
+## Deployments & CI/CD
+
+Two deployments, no matrix:
+- **`develop` push** → builds with `REACT_APP_CHAIN_ID=205205` → deploys to Cloudflare Pages project `xertraswap-testnet`
+- **`main` push** → builds with `REACT_APP_CHAIN_ID=105105` → deploys to Cloudflare Pages project `xertraswap`
+
+| Environment | Domain | Chain | Pages Project |
+|-------------|--------|-------|---------------|
+| Production | straxswap.com | Mainnet (105105) | xertraswap |
+| Development | auroria.straxswap.com | Testnet (205205) | xertraswap-testnet |
+
+GitHub Secrets needed: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `WEB3AUTH_CLIENT_ID_PROD`, `WEB3AUTH_CLIENT_ID_DEV`.
 
 ## Stratis EVM Chain Info
 
-| Network | Chain ID | RPC |
-|---------|----------|-----|
-| Mainnet | 105105   | https://rpc.stratisevm.com |
-| Testnet (Auroria) | 205205 | https://auroria.rpc.stratisevm.com |
+| Network | Chain ID | RPC | Explorer |
+|---------|----------|-----|----------|
+| Mainnet | 105105 | https://rpc.stratisevm.com | https://explorer.xertra.com |
+| Testnet (Auroria) | 205205 | https://auroria.rpc.stratisevm.com | https://auroria.explorer.xertra.com |
 
-Native token: STRAX. Wrapped: WSTRAX. Subgraph: `http://138.201.91.50:8000/subgraphs/name/ianlapham/uniswap-v3`
+Native token: STRAX. Wrapped: WSTRAX.
+
+### Mainnet Contracts
+
+| Contract | Address | Deployer |
+|----------|---------|----------|
+| WSTRAX | `0xeA705D2DbD8DE7Dc70Db7B531D0F620d9CeE9d18` | |
+| PancakeFactory | `0xDC29A634611914ed73261A71C8F20D828cA2c09F` | `0x1178b7CA31F1c039bFF63274c4C4f7829bAD04A6` |
+| PancakeRouter | `0xE71d254C2F1430b597b53D83B3453d519F4C4564` | |
+| Multicall2 | `0x23D1682b48124F9cBDF8A3a4e937759F9BB86c61` | |
+| INIT_CODE_PAIR_HASH | `0xa70eeb9bb3b548bd3404057cd53405c892d49801acca673e77238beb06b75b15` | |
+
+10 pairs on mainnet (use Factory `allPairs(i)` to enumerate).
+
+### Testnet Contracts (Auroria — deployed March 6, 2026)
+
+| Contract | Address |
+|----------|---------|
+| WSTRAX | `0x57402359Eb6f3aB02c19EA7B98F366f324b66Aae` |
+| PancakeFactory | `0xfbC6220786AE5B4c86C3F49c3bD013939186C1f2` |
+| PancakeRouter | `0x83e88E09803FF8726A761ec25e91784872596fdB` |
+| Multicall2 | `0xDC29A634611914ed73261A71C8F20D828cA2c09F` |
+| INIT_CODE_PAIR_HASH | `0x6f59e2a4a56c0b6962ace9a1191d2cd9ff32be0669b90d36c663eadae954314b` |
+| Faucet | `0x474E5228faF0130CfA3c9657a46de3dFA46316C9` |
+
+**Test tokens:**
+| Token | Address | Drip (per faucet claim) |
+|-------|---------|------------------------|
+| xUSD | `0xE71d254C2F1430b597b53D83B3453d519F4C4564` | 1,000 |
+| xETH | `0xd16Cab1e481eF8401Bfd8fb3BaC42Ce2918e9ad2` | 1 |
+| xBTC | `0xde05775bC57cD8447e3D9F0e9dC4712641cfAB15` | 0.01 |
+
+Faucet also drips 5 STRAX. Cooldown: 1 hour. UI at `/#/faucet` (testnet only).
+
+**Testnet pools:** xUSD/WSTRAX, xETH/WSTRAX, xBTC/WSTRAX, xUSD/xETH.
+
+**Note:** Auroria testnet genesis was March 4, 2025. The old testnet contract addresses (Factory `0x23D1...`, Router `0x9cD6...`, WSTRAX `0x6f39...`) are from a previous chain that was wiped. They have no code on the current chain.
+
+## Architecture Notes
+
+### Wallet Integration (Web3Auth)
+
+The app uses Web3Auth v9 modal exclusively (no direct MetaMask/WalletConnect connectors). State flows through `Web3AuthContext` (React context in `pages/Web3AuthContext.tsx`).
+
+`useActiveWeb3React()` — the hook used by 85+ components — reads from `Web3AuthContext`, not from `@web3-react/core`. The old `@web3-react` providers are still in the dependency tree but not connected. Login/logout happens via `useWeb3Auth()` hook.
+
+Default `chainId` is set from `REACT_APP_CHAIN_ID` so token lists and pools load before wallet connection.
+
+### Pool Discovery
+
+Pools are **not discovered on-chain**. They are statically listed in `interface/src/constants/pool/pancakeswap.json`. Each entry needs `pid`, `chainId`, `lpAddress`, `token` (address), and `quoteToken` (address). The app calls `getReserves()` on each LP contract for live data.
+
+To add a new pool: create the pair on-chain via the Router, then add an entry to the JSON file.
+
+Token list is similarly static: `interface/src/constants/token/xertra.json`.
+
+### SDK
+
+`@xertra/sdk` handles pair address computation via CREATE2. Key constants:
+- `FACTORY_ADDRESS` — per-chain factory addresses
+- `INIT_CODE_HASH` — per-chain pair init code hashes (changed to per-chain because testnet recompile produced different metadata)
+- `WETH` — per-chain WSTRAX addresses
+
+The SDK must be rebuilt (`yarn workspace @xertra/sdk build`) after modifying its source. The interface imports the built output.
 
 ## Code Style
 
@@ -188,13 +295,15 @@ Conventional Commits enforced by commitlint: `feat:`, `fix:`, `chore:`, `refacto
 
 ## Key Files Reference
 
+- Chain config (single source of truth): `interface/src/config/chains.ts`
+- SDK constants (factory, init hash, WSTRAX per chain): `packages/xertra-sdk/src/constants.ts`
 - Token list: `interface/src/constants/token/xertra.json`
-- Chain config: `interface/src/config/chains.ts`
-- Wallet connectors: `interface/src/connectors/index.ts`
+- Pool list: `interface/src/constants/pool/pancakeswap.json`
+- Wallet hook: `interface/src/hooks/index.ts` → `useActiveWeb3React()` reads from `Web3AuthContext`
+- Web3Auth context: `interface/src/pages/Web3AuthContext.tsx`
+- Web3Auth hook: `interface/src/hooks/useWeb3Auth.ts`
+- Menu config: `interface/src/components/Menu/config.ts`
 - Theme: `interface/src/theme/xertraTheme.ts`, `interface/src/theme/xertra-design-tokens.ts`
 - Token logos: `interface/public/images/coins/` (256x256 PNG)
-- Bridge info: `interface/src/pages/Pools/index.tsx` → `BRIDGE_INFO` constant
-
-## MCP Servers
-
-Playwright MCP is configured in `opencode.json` for browser automation. Use `playwright` tools to navigate pages, click elements, fill forms, and take snapshots via accessibility tree (no screenshots needed). Useful for verifying the running dev server UI.
+- Contract addresses record: `contracts/Addresses.md`
+- Deploy scripts: `contracts/scripts/`
