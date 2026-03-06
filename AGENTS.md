@@ -78,7 +78,11 @@ npx hardhat run scripts/setup-testnet-pools.js --network auroria
 npx hardhat run scripts/get-init-hash.js
 ```
 
-Requires `contracts/.env` with `PRIVATE_KEY=<deployer_private_key>`.
+Deployer key is stored encrypted via Hardhat vars (not `.env`):
+```bash
+cd contracts
+npx hardhat vars set DEPLOYER_KEY   # paste key, encrypted at rest
+```
 
 **Important:** The INIT_CODE_PAIR_HASH in `PancakeLibrary.sol` must match what the Factory produces. If you recompile and the Pair bytecode changes (even just the Solidity metadata hash), the Router won't be able to find pairs. Always verify with `get-init-hash.js` after recompiling.
 
