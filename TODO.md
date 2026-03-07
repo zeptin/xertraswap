@@ -1,53 +1,39 @@
-# Xertra — Action Plan
+# Xertra — What Actually Matters
 
-## Immediate (do now)
+## Today
 
-- [ ] **Set deployer key and seed testnet activity**
+- [ ] **Rotate deployer key.** It was exposed in a session log. 52 STRAX is nothing — `feeToSetter` authority over the mainnet Factory is everything. Generate new key, transfer ownership, move funds, update hardhat vars.
+
+- [ ] **Set key and seed testnet.**
   ```bash
   cd contracts
   npx hardhat vars set DEPLOYER_KEY
   npx hardhat run scripts/seed-activity.js --network auroria
   ```
+  Until this runs, the testnet is 4 empty pools with zero activity.
 
-- [ ] **Verify contracts on Auroria explorer**
+- [ ] **Verify contracts on Auroria explorer.** Unverified contracts look like scams.
   ```bash
-  cd contracts
   npx hardhat verify --network auroria 0xfbC6220786AE5B4c86C3F49c3bD013939186C1f2 0x1178b7CA31F1c039bFF63274c4C4f7829bAD04A6
   npx hardhat verify --network auroria 0x83e88E09803FF8726A761ec25e91784872596fdB 0xfbC6220786AE5B4c86C3F49c3bD013939186C1f2 0x57402359Eb6f3aB02c19EA7B98F366f324b66Aae
   npx hardhat verify --network auroria 0xDC29A634611914ed73261A71C8F20D828cA2c09F
   npx hardhat verify --network auroria 0x474E5228faF0130CfA3c9657a46de3dFA46316C9
   ```
 
-- [ ] **Add 6 missing mainnet pools to pool list**
-  Pairs exist on-chain but aren't shown in the UI:
-  - GPT-DAI (`0x9d99...`)
-  - GPT-WSTRAX (`0xbba7...`)
-  - DAI-WSTRAX (`0x06ab...`)
-  - rSTRAX-WSTRAX (`0xfdfd...`)
-  - d2Sol-USDC (`0x28e7...`)
-  - t1Sol-USDC (`0x3743...`)
+## This Week
 
-- [ ] **Update PR#7** — close and reopen or update description to cover everything since the original PR (contracts workspace, testnet deploy, faucet, CI simplification, key management)
+- [ ] **End-to-end testnet smoke test.** Connect → faucet claim → swap → add liquidity → remove liquidity. Through the UI, not scripts. We deployed infrastructure but never tested the product.
 
-## This week
+- [ ] **Faucet: read-only provider.** Anonymous visitors can't see drip amounts without connecting a wallet. The faucet page is testnet's front door — it should work before login.
 
-- [ ] **End-to-end testnet smoke test** — connect wallet → claim faucet → swap xUSD→STRAX → add liquidity → remove liquidity. Verify each step works through the UI.
+- [ ] **Update or close PR#7.** The description is stale — doesn't mention contracts, faucet, CI, or key management. Anyone reviewing it sees half the story.
 
-- [ ] **Faucet: add read-only provider fallback** — currently requires wallet connection to show drip amounts. Should use `new ethers.providers.JsonRpcProvider(RPC_URL)` for anonymous visitors.
+- [ ] **Talk to teammate.** They have 3 open issues (MetaMask events, login/logout errors, transaction modal). Point them at updated README and `contracts/Addresses.md`. Make sure they know `useActiveWeb3React` is a shim now — don't build new features on `@web3-react`.
 
-- [ ] **Rotate deployer key** — the old key was exposed in session history. Transfer Factory `feeToSetter` ownership on mainnet, move funds to new wallet, update hardhat vars.
+## When It's Time
 
-- [ ] **Teammate handoff** — share the updated README and point them at:
-  - `contracts/Addresses.md` for all deployed addresses
-  - `contracts/scripts/` for deploy/seed tooling
-  - Their open issues: MetaMask event listeners (#2), login/logout error handling (#3)
+- [ ] **Remove `@web3-react` entirely.** Two wallet systems coexist. Every future wallet bug has two possible sources. The longer this stays, the worse it gets.
 
-## Backlog
+- [ ] **Production Web3Auth client ID.** `sapphire_mainnet` key needs to be registered for `straxswap.com` and added to GitHub secrets.
 
-- [ ] **Remove `@web3-react` dependency** — `useActiveWeb3React` is a shim now. Clean up the old imports, remove `useEagerConnect`, `useInactiveListener`, and the `@web3-react/core` package entirely.
-
-- [ ] **On-chain pool discovery** — replace static `pancakeswap.json` with Factory `PairCreated` event indexing, so new pools appear automatically.
-
-- [ ] **Production Web3Auth client ID** — `WEB3AUTH_CLIENT_ID_PROD` GitHub secret needs the correct `sapphire_mainnet` key registered for `straxswap.com`.
-
-- [ ] **Token logos for test tokens** — xUSD, xETH, xBTC have no logo images. Add placeholder PNGs to `interface/public/images/coins/`.
+- [ ] **Token logos for xUSD, xETH, xBTC.** Testnet tokens show blank icons.
