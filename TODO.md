@@ -1,27 +1,14 @@
 # Xertra — What Actually Matters
 
-## Done ✓
-
-- [x] **PR#7 updated.** Description rewritten with full changelog: contracts, testnet, discriminated union, wallet lifecycle, CI/CD.
-- [x] **Discriminated union for connection state.** `ConnectionState = 'connected' | 'disconnected'`. Illegal states unrepresentable. 5 setters → 3 transitions.
-- [x] **All write operations type-safe.** Swap, add/remove liquidity, faucet — all guard on `connection.kind` then destructure typed signer/account.
-- [x] **Provider events.** `chainChanged`, `accountsChanged`, `disconnect` wired in Web3ReactManager.
-- [x] **Login/logout error handling.** User rejections silently ignored, real errors show toast, logout always clears state.
-- [x] **Lint clean.** 0 errors, 14 pre-existing warnings from original fork.
-- [x] **Faucet read-only provider.** Anonymous visitors see drip amounts via `JsonRpcProvider` — no wallet needed.
-- [x] **Builds clean on both chains.** Testnet (205205) and mainnet (105105) verified.
-
 ## Today
 
-- [ ] **Rotate deployer key.** It was exposed in a session log. 52 STRAX is nothing — `feeToSetter` authority over the mainnet Factory is everything. Generate new key, transfer ownership, move funds, update hardhat vars.
-
-- [ ] **Set key and seed testnet.**
+- [ ] **Seed testnet activity.**
   ```bash
   cd contracts
   npx hardhat vars set DEPLOYER_KEY
   npx hardhat run scripts/seed-activity.js --network auroria
   ```
-  Until this runs, the testnet is 4 empty pools with zero activity.
+  4 pools exist but have minimal liquidity from deploy. Need realistic swap history.
 
 - [ ] **Verify contracts on Auroria explorer.** Unverified contracts look like scams.
   ```bash
@@ -33,16 +20,10 @@
 
 ## This Week
 
-- [ ] **End-to-end testnet smoke test.** Connect → faucet claim → swap → add liquidity → remove liquidity. Through the UI, not scripts.
+- [ ] **End-to-end testnet smoke test.** Connect wallet → faucet claim → swap → add liquidity → remove liquidity. Through the UI.
 
-- [ ] **Merge PR#7 to main.** Deploy to production (straxswap.com). Mainnet contracts already deployed — this ships the interface upgrades.
+- [ ] **Merge PR#7 to main.** Ships everything to production (straxswap.com).
 
-- [ ] **Talk to teammate.** Point them at updated README and `contracts/Addresses.md`. Make sure they know `useActiveWeb3React` is a shim now — don't build new features on `@web3-react`. Their 3 issues (MetaMask events, login/logout errors, transaction modal) are all addressed.
+- [ ] **Production Web3Auth client ID.** Register `sapphire_mainnet` key for `straxswap.com`, add to GitHub secrets as `WEB3AUTH_CLIENT_ID_PROD`.
 
-## When It's Time
-
-- [ ] **Remove `@web3-react` entirely.** Two wallet systems coexist. Every future wallet bug has two possible sources. The longer this stays, the worse it gets.
-
-- [ ] **Production Web3Auth client ID.** `sapphire_mainnet` key needs to be registered for `straxswap.com` and added to GitHub secrets.
-
-- [ ] **Token logos for xUSD, xETH, xBTC.** Testnet tokens show blank icons.
+- [ ] **Token logos for xUSD, xETH, xBTC.** 256×256 PNG in `interface/public/images/coins/`. Testnet tokens currently show ❓.
