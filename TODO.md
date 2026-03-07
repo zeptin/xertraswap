@@ -1,5 +1,16 @@
 # Xertra — What Actually Matters
 
+## Done ✓
+
+- [x] **PR#7 updated.** Description rewritten with full changelog: contracts, testnet, discriminated union, wallet lifecycle, CI/CD.
+- [x] **Discriminated union for connection state.** `ConnectionState = 'connected' | 'disconnected'`. Illegal states unrepresentable. 5 setters → 3 transitions.
+- [x] **All write operations type-safe.** Swap, add/remove liquidity, faucet — all guard on `connection.kind` then destructure typed signer/account.
+- [x] **Provider events.** `chainChanged`, `accountsChanged`, `disconnect` wired in Web3ReactManager.
+- [x] **Login/logout error handling.** User rejections silently ignored, real errors show toast, logout always clears state.
+- [x] **Lint clean.** 0 errors, 14 pre-existing warnings from original fork.
+- [x] **Faucet read-only provider.** Anonymous visitors see drip amounts via `JsonRpcProvider` — no wallet needed.
+- [x] **Builds clean on both chains.** Testnet (205205) and mainnet (105105) verified.
+
 ## Today
 
 - [ ] **Rotate deployer key.** It was exposed in a session log. 52 STRAX is nothing — `feeToSetter` authority over the mainnet Factory is everything. Generate new key, transfer ownership, move funds, update hardhat vars.
@@ -22,13 +33,11 @@
 
 ## This Week
 
-- [ ] **End-to-end testnet smoke test.** Connect → faucet claim → swap → add liquidity → remove liquidity. Through the UI, not scripts. We deployed infrastructure but never tested the product.
+- [ ] **End-to-end testnet smoke test.** Connect → faucet claim → swap → add liquidity → remove liquidity. Through the UI, not scripts.
 
-- [ ] **Faucet: read-only provider.** Anonymous visitors can't see drip amounts without connecting a wallet. The faucet page is testnet's front door — it should work before login.
+- [ ] **Merge PR#7 to main.** Deploy to production (straxswap.com). Mainnet contracts already deployed — this ships the interface upgrades.
 
-- [ ] **Update or close PR#7.** The description is stale — doesn't mention contracts, faucet, CI, or key management. Anyone reviewing it sees half the story.
-
-- [ ] **Talk to teammate.** They have 3 open issues (MetaMask events, login/logout errors, transaction modal). Point them at updated README and `contracts/Addresses.md`. Make sure they know `useActiveWeb3React` is a shim now — don't build new features on `@web3-react`.
+- [ ] **Talk to teammate.** Point them at updated README and `contracts/Addresses.md`. Make sure they know `useActiveWeb3React` is a shim now — don't build new features on `@web3-react`. Their 3 issues (MetaMask events, login/logout errors, transaction modal) are all addressed.
 
 ## When It's Time
 
