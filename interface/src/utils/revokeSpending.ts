@@ -19,7 +19,7 @@ interface RevokeTokenApprovalParams {
  * Calls:
  * approve(spender, 0)
  */
-export async function revokeTokenApproval({
+export default async function revokeTokenApproval({
   tokenContract,
   spender,
   sendContractTransaction,

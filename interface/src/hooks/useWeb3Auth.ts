@@ -11,7 +11,12 @@ const useWeb3Auth = () => {
     try {
       const connectorState = await web3authConnector.connect()
       if (connectorState?.account) {
-        connect(connectorState.web3Provider, connectorState.account, connectorState.chainId)
+        connect(
+          connectorState.web3Provider,
+          connectorState.account,
+          connectorState.chainId,
+          connectorState.walletKind
+        )
       }
     } catch (error: any) {
       if (error?.code === 4001 || error?.message?.includes('User closed')) {

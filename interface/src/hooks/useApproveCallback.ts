@@ -1,4 +1,5 @@
 import { MaxUint256 } from '@ethersproject/constants'
+import { TransactionResponse } from '@ethersproject/providers'
 import { Trade, TokenAmount, CurrencyAmount, ETHER } from '@xertra/sdk'
 import { useCallback, useContext, useMemo } from 'react'
 import { ROUTER_ADDRESS } from '../constants'
@@ -24,7 +25,7 @@ export function useApproveCallback(
   amountToApprove?: CurrencyAmount,
   spender?: string
 ): [ApprovalState, (actionPerformed: TransactionActionPerformed) => Promise<void>] {
-  const { account } = useContext(Web3AuthContext)
+  const { account, connection } = useContext(Web3AuthContext)
   const token = amountToApprove instanceof TokenAmount ? amountToApprove.token : undefined
   const currentAllowance = useTokenAllowance(token, account ?? undefined, spender)
   const pendingApproval = useHasPendingApproval(token?.address, spender)
@@ -80,27 +81,57 @@ export function useApproveCallback(
       return tokenContract.estimateGas.approve(spender, amountToApprove.raw.toString())
     })
 
-    // eslint-disable-next-line consistent-return
-    const approvalAmount = useExact
-      ? amountToApprove.raw.toString()
-      : MaxUint256.toString()
+    const approvalAmount = useExact ? amountToApprove.raw.toString() : MaxUint256.toString()
 
-    const txHash = await sendContractTransaction({
-        contract: tokenContract,
-        methodName: 'approve',
-        args: [spender, approvalAmount],
-        gasEstimate: estimatedGas,
-      })
+    // Social signer can't accept ethers' fully-populated tx — route those
+    // through the minimal raw eth_sendTransaction path. External wallets keep
+    // the original ethers Contract send so they retain nonce tracking and
+    // proper TransactionResponse handling.
+    if (connection.kind === 'connected' && connection.walletKind === 'social') {
+      try {
+        const txHash = await sendContractTransaction({
+          contract: tokenContract,
+          methodName: 'approve',
+          args: [spender, approvalAmount],
+          gasEstimate: estimatedGas,
+        })
 
-    addTransaction(
-      { hash: txHash } as any,
-      actionPerformed,
-      {
-        summary: `Approve ${amountToApprove.currency.symbol}`,
-        approval: { tokenAddress: token.address, spender },
+        addTransaction({ hash: txHash } as any, actionPerformed, {
+          summary: `Approve ${amountToApprove.currency.symbol}`,
+          approval: { tokenAddress: token.address, spender },
+        })
+      } catch (error) {
+        console.error('Failed to approve token (raw path)', error)
+        throw error
       }
-    )
-  }, [approvalState, token, tokenContract, amountToApprove, spender, addTransaction])
+      return
+    }
+
+    // eslint-disable-next-line consistent-return
+    return tokenContract
+      .approve(spender, useExact ? amountToApprove.raw.toString() : MaxUint256, {
+        gasLimit: calculateGasMargin(estimatedGas),
+      })
+      .then((response: TransactionResponse) => {
+        addTransaction(response, actionPerformed, {
+          summary: `Approve ${amountToApprove.currency.symbol}`,
+          approval: { tokenAddress: token.address, spender },
+        })
+      })
+      .catch((error: Error) => {
+        console.error('Failed to approve token', error)
+        throw error
+      })
+  }, [
+    approvalState,
+    token,
+    tokenContract,
+    amountToApprove,
+    spender,
+    addTransaction,
+    connection,
+    sendContractTransaction,
+  ])
 
   return [approvalState, approve]
 }

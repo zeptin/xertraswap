@@ -26,6 +26,7 @@ import { TranslationsContext } from '../hooks/TranslationsContext'
 import Menu from '../components/Menu'
 import useGetDocumentTitlePrice from '../hooks/useGetDocumentTitlePrice'
 import Web3AuthContext, { ConnectionState, INITIAL_STATE } from './Web3AuthContext'
+import type { WalletKind } from '../connectors/Web3AuthConnector'
 
 import ApplicationUpdater from '../state/application/updater'
 import ListsUpdater from '../state/lists/updater'
@@ -146,15 +147,19 @@ export default function App() {
 
   const [connection, setConnection] = useState<ConnectionState>(INITIAL_STATE)
 
-  const connect = useCallback((provider: Web3Provider, account: string, chainId: number) => {
-    setConnection({
-      kind: 'connected',
-      provider,
-      signer: provider.getSigner(account),
-      account,
-      chainId,
-    })
-  }, [])
+  const connect = useCallback(
+    (provider: Web3Provider, account: string, chainId: number, walletKind: WalletKind) => {
+      setConnection({
+        kind: 'connected',
+        provider,
+        signer: provider.getSigner(account),
+        account,
+        chainId,
+        walletKind,
+      })
+    },
+    []
+  )
 
   const disconnect = useCallback(() => {
     setConnection(INITIAL_STATE)

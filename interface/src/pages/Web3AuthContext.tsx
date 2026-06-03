@@ -1,6 +1,7 @@
 import { createContext } from 'react'
 import { Web3Provider, JsonRpcProvider, JsonRpcSigner } from '@ethersproject/providers'
 import { getCurrentRpcUrl, getCurrentChainId } from 'config/chains'
+import type { WalletKind } from '../connectors/Web3AuthConnector'
 
 // Read-only provider — always available, created once
 const READ_ONLY_PROVIDER = new JsonRpcProvider(getCurrentRpcUrl(), getCurrentChainId())
@@ -19,6 +20,10 @@ export type ConnectionState =
       signer: JsonRpcSigner
       account: string
       chainId: number
+      // 'social' = Web3Auth embedded signer (Gmail etc.) — needs the raw
+      // eth_sendTransaction workaround. 'external' = MetaMask/WC/Coinbase —
+      // uses the standard ethers Contract send path.
+      walletKind: WalletKind
     }
 
 const INITIAL_STATE: ConnectionState = {
@@ -31,7 +36,7 @@ const INITIAL_STATE: ConnectionState = {
 
 export interface Web3AuthContextState {
   connection: ConnectionState
-  connect: (provider: Web3Provider, account: string, chainId: number) => void
+  connect: (provider: Web3Provider, account: string, chainId: number, walletKind: WalletKind) => void
   disconnect: () => void
   switchChain: (chainId: number) => void
 

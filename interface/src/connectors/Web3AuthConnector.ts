@@ -23,10 +23,33 @@ function resolveWeb3AuthNetwork(): (typeof WEB3AUTH_NETWORK)[keyof typeof WEB3AU
   return WEB3AUTH_NETWORK.SAPPHIRE_MAINNET;
 }
 
+/**
+ * 'social' = embedded wallet from the Web3Auth `auth`/`openlogin` adapter
+ *   (Gmail, X, etc. — backed by EthereumPrivateKeyProvider).
+ * 'external' = injected/external wallet plugged in via @web3auth/default-evm-adapter
+ *   (MetaMask, WalletConnect, Coinbase, …).
+ *
+ * The distinction matters because the social signer rejects some of the
+ * transaction fields that ethers populates by default. See
+ * useSendRawTransaction.ts for the workaround that only fires for 'social'.
+ */
+export type WalletKind = 'social' | 'external'
+
+// Adapter names that correspond to the embedded social signer. Anything else
+// (metamask, wallet-connect-v2, coinbase-adapter, torus-evm, …) is treated as
+// external and goes through the normal ethers Contract path.
+const SOCIAL_ADAPTER_NAMES = new Set(['auth', 'openlogin'])
+
+function classifyAdapter(adapterName: string | null | undefined): WalletKind {
+  if (adapterName && SOCIAL_ADAPTER_NAMES.has(adapterName)) return 'social'
+  return 'external'
+}
+
 export interface Web3AuthConnectorState {
   account : string | null
   chainId : number
   web3Provider : Web3Provider
+  walletKind : WalletKind
 }
 
 // eslint-disable-next-line import/prefer-default-export
@@ -117,7 +140,8 @@ export class Web3AuthConnector{
       const account = await this.resolveAccount(provider as Eip1193ProviderLike)
       const chainIdValue = (await this.request(provider as Eip1193ProviderLike, 'eth_chainId')) ?? (provider as Eip1193ProviderLike).chainId
       const chainId = this.parseChainId(chainIdValue)
-      return { account, chainId, web3Provider }
+      const walletKind = classifyAdapter(this.web3auth.connectedAdapterName)
+      return { account, chainId, web3Provider, walletKind }
     } catch (error) {
       console.error('Web3Auth reconnect failed:', error)
       return null
@@ -136,7 +160,8 @@ export class Web3AuthConnector{
       const account = await this.resolveAccount(provider as Eip1193ProviderLike)
       const chainIdValue = (await this.request(provider as Eip1193ProviderLike, 'eth_chainId')) ?? (provider as Eip1193ProviderLike).chainId
       const chainId = this.parseChainId(chainIdValue)
-      return { account, chainId, web3Provider }
+      const walletKind = classifyAdapter(this.web3auth?.connectedAdapterName)
+      return { account, chainId, web3Provider, walletKind }
     } catch (error) {
       console.error('Web3Auth connect failed:', error)
     }

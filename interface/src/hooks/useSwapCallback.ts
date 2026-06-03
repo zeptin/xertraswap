@@ -2,7 +2,7 @@ import { BigNumber } from '@ethersproject/bignumber'
 import { Contract } from '@ethersproject/contracts'
 import { JSBI, Percent, Router, SwapParameters, Trade, TradeType } from '@xertra/sdk'
 import { useContext, useMemo } from 'react'
-import { BIPS_BASE, DEFAULT_DEADLINE_FROM_NOW, INITIAL_ALLOWED_SLIPPAGE, ROUTER_ADDRESS } from '../constants'
+import { BIPS_BASE, DEFAULT_DEADLINE_FROM_NOW, INITIAL_ALLOWED_SLIPPAGE } from '../constants'
 import { useTransactionAdder } from '../state/transactions/hooks'
 import { calculateGasMargin, getRouterContract, isAddress, shortenAddress } from '../utils'
 import isZero from '../utils/isZero'
@@ -10,8 +10,6 @@ import useENS from './useENS'
 import Web3AuthContext from '../pages/Web3AuthContext'
 import { TransactionActionPerformed } from '../state/transactions/actions'
 import useRawTransactionSender from './useSendRawTransaction'
-import { revokeTokenApproval } from '../utils/revokeSpending'
-import { useTokenContract } from './useContract'
 
  enum SwapCallbackState {
   INVALID,
@@ -116,7 +114,7 @@ export function useSwapCallback(
         return { state: SwapCallbackState.INVALID, callback: null, error: 'Invalid recipient' }
       }
       return { state: SwapCallbackState.LOADING, callback: null, error: null }
-    }    
+    }
 
     return {
       state: SwapCallbackState.VALID,
@@ -181,57 +179,75 @@ export function useSwapCallback(
           },
           gasEstimate,
         } = successfulEstimation
-        
 
-        try {
+        const inputSymbol = trade.inputAmount.currency.symbol
+        const outputSymbol = trade.outputAmount.currency.symbol
+        const inputAmount = trade.inputAmount.toSignificant(3)
+        const outputAmount = trade.outputAmount.toSignificant(3)
 
-          const txHash = await sendContractTransaction({
-            contract,
-            methodName,
-            args,
-            value,
-            gasEstimate,
-          })          
+        const base = `Swap ${inputAmount} ${inputSymbol} for ${outputAmount} ${outputSymbol}`
+        const withRecipient =
+          !recipientAddressOrName || recipient === account
+            ? base
+            : `${base} to ${
+                isAddress(recipientAddressOrName)
+                  ? shortenAddress(recipientAddressOrName)
+                  : recipientAddressOrName
+              }`
 
-          const inputSymbol = trade.inputAmount.currency.symbol
-          const outputSymbol = trade.outputAmount.currency.symbol
-          const inputAmount = trade.inputAmount.toSignificant(3)
-          const outputAmount = trade.outputAmount.toSignificant(3)
+        // Branch on wallet kind. Social (Web3Auth embedded) signers reject
+        // some of the fields ethers populates, so they take the raw
+        // eth_sendTransaction path. Every other wallet keeps the standard
+        // ethers Contract send — which gives us nonce tracking, fee
+        // estimation, and a proper TransactionResponse with .wait().
+        if (connection.kind === 'connected' && connection.walletKind === 'social') {
+          try {
+            const txHash = await sendContractTransaction({
+              contract,
+              methodName,
+              args,
+              value,
+              gasEstimate,
+            })
 
-          const base = `Swap ${inputAmount} ${inputSymbol} for ${outputAmount} ${outputSymbol}`
-
-          const withRecipient =
-            !recipientAddressOrName || recipient === account
-              ? base
-              : `${base} to ${
-                  isAddress(recipientAddressOrName)
-                    ? shortenAddress(recipientAddressOrName)
-                    : recipientAddressOrName
-                }`
-
-          addTransaction(
-            { hash: txHash } as any,
-            TransactionActionPerformed.Swap,
-            {
+            addTransaction({ hash: txHash } as any, TransactionActionPerformed.Swap, {
               summary: withRecipient,
+            })
+
+            return {
+              hash: txHash,
+              wait: () => contract.provider.waitForTransaction(txHash),
             }
-          )
-
-          return {
-            hash: txHash,
-            wait: async () => {
-              return await contract.provider.waitForTransaction(txHash)
-            },
+          } catch (error: any) {
+            if (error?.code === 4001) {
+              throw new Error('Transaction rejected.')
+            }
+            console.error('Swap failed (raw path)', error, methodName, args, value)
+            throw new Error(`Swap failed: ${error?.message || error}`)
           }
-        } catch (error: any) {
-          console.error('RAW SWAP ERROR', error)
+        }
 
-          if (error?.code === 4001) {
-            throw new Error('Transaction rejected.')
-          }
+        return contract[methodName](...args, {
+          gasLimit: calculateGasMargin(gasEstimate),
+          ...(value && !isZero(value) ? { value, from: account } : { from: account }),
+        })
+          .then((response: any) => {
+            addTransaction(response, TransactionActionPerformed.Swap, {
+              summary: withRecipient,
+            })
 
-          throw new Error(`Swap failed: ${error?.message || error}`)
-        } 
+            return { hash: response.hash, wait: () => response.wait() }
+          })
+          .catch((error: any) => {
+            // if the user rejected the tx, pass this along
+            if (error?.code === 4001) {
+              throw new Error('Transaction rejected.')
+            } else {
+              // otherwise, the error was unexpected and we need to convey that
+              console.error(`Swap failed`, error, methodName, args, value)
+              throw new Error(`Swap failed: ${error.message}`)
+            }
+          })
       },
       error: null,
     }

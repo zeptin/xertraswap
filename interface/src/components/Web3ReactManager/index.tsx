@@ -11,7 +11,12 @@ export default function Web3AuthManager({ children }: { children: ReactElement }
       .reconnect()
       .then((connectorState) => {
         if (connectorState?.account) {
-          connect(connectorState.web3Provider, connectorState.account, connectorState.chainId)
+          connect(
+            connectorState.web3Provider,
+            connectorState.account,
+            connectorState.chainId,
+            connectorState.walletKind
+          )
           console.info(`Web3Auth restored session: ${connectorState.account}`)
         }
       })
@@ -70,7 +75,8 @@ export default function Web3AuthManager({ children }: { children: ReactElement }
     const handleAccountsChanged = (accounts: string[]) => {
       if (accounts.length > 0) {
         console.info('[wallet] account changed:', accounts[0])
-        connect(connection.provider, accounts[0], connection.chainId)
+        // Preserve the wallet kind across account switches inside the same session.
+        connect(connection.provider, accounts[0], connection.chainId, connection.walletKind)
       } else {
         console.info('[wallet] account disconnected')
         disconnect()
